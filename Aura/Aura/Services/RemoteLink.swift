@@ -33,6 +33,8 @@ final class RemoteLink: NSObject {
         case accent(red: Double, green: Double, blue: Double)
         /// An Apple TV's lyrics, shown beside the cover or hidden for a quieter screen.
         case lyrics(Bool)
+        /// How loud the lead vocals are there, 0...1.
+        case vocals(Double)
     }
 
     struct State: Codable {
@@ -45,6 +47,8 @@ final class RemoteLink: NSObject {
         var volume: Double = 1
         /// Optional so a device from before it still reads the state.
         var pitch: Int?
+        /// Optional so a device from before it still reads the state.
+        var vocals: Double?
         /// What plays there, so the controller shows Nonstop as Nonstop. Optional for older devices.
         var source: PlaybackSource?
         /// Sent only when it changed since the last state: a queue can be hundreds of songs.
@@ -241,7 +245,7 @@ final class RemoteLink: NSObject {
         var now = State(song: player.currentSong, isPlaying: player.isPlaying,
                         currentTime: player.currentTime, duration: player.duration,
                         isShuffled: player.isShuffled, repeatMode: player.repeatMode, volume: player.volume,
-                        pitch: player.pitchSemitones, source: player.playbackSource)
+                        pitch: player.pitchSemitones, vocals: player.vocalLevel, source: player.playbackSource)
         if Self.kind == "tv" { now.lyrics = UserDefaults.standard.object(forKey: Self.tvLyricsKey) as? Bool ?? true }
         #if os(iOS)
         now.volume = Double(AVAudioSession.sharedInstance().outputVolume)
@@ -283,6 +287,7 @@ final class RemoteLink: NSObject {
             player.userQueue = queue.upNext
             player.queueIndex = min(queue.index, max(queue.songs.count - 1, 0))
         case .pitch(let semitones): player.pitchSemitones = semitones
+        case .vocals(let level): player.vocalLevel = min(1, max(0, level))
         case .nonstop(let queue, let index, let time):
             player.continueNonstop(queue, at: index)
             if time > 1 { player.pendingSeekTime = time }
@@ -352,6 +357,8 @@ final class RemoteLink: NSObject {
         let wasNonstop = player.isNonstop
         let wasPlaying = player.isPlaying, time = player.currentTime
         player.pause()
+        // The other device says how loud its vocals are; one from before it leaves them full.
+        player.vocalLevel = 1
         player.remote = { command in MainActor.assumeIsolated { RemoteLink.shared.send(command) } }
         connected = device
         let tone = Color.appAccent.resolve(in: EnvironmentValues())
@@ -390,6 +397,7 @@ final class RemoteLink: NSObject {
         player.userQueue = local.queue.upNext
         player.queueIndex = local.queue.index
         player.volume = local.volume
+        player.vocalLevel = 1
         player.playbackSource = local.source
         player.isRadioMode = local.radio
         player.radioPlaylistName = local.radioName
@@ -419,6 +427,7 @@ final class RemoteLink: NSObject {
         player.repeatMode = state.repeatMode
         player.volume = state.volume
         if let pitch = state.pitch { player.pitchSemitones = pitch }
+        if let vocals = state.vocals { player.vocalLevel = vocals }
         tvLyrics = state.lyrics
         if let source = state.source {
             player.playbackSource = source

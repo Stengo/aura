@@ -163,6 +163,8 @@
 		AA11BB22CC33DD44EE55F001 /* MixCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55F002 /* MixCacheTests.swift */; };
 		AA11BB22CC33DD44EE55F301 /* SearchArtistTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55F302 /* SearchArtistTests.swift */; };
 		AA11BB22CC33DD44EE55F401 /* LyricWordTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55F402 /* LyricWordTimingTests.swift */; };
+		A0CA1D700000000000000F01 /* VocalSplitterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D700000000000000F02 /* VocalSplitterTests.swift */; };
+		A0CA1D800000000000000F01 /* VocalSeparatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D800000000000000F02 /* VocalSeparatorTests.swift */; };
 		AAD063D75CE1A366AF66982A /* CoverKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000FA /* CoverKit.swift */; };
 		AB57CCA655964EF0701E0A9A /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = A747572DB3C445E463CCE4D8 /* Platform.swift */; };
 		AC0000010000000000000001 /* SharePlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0534A06AB826D81FA115759 /* SharePlay.swift */; };
@@ -366,6 +368,30 @@
 		FB688442D8147551C7C26966 /* Backdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84C2DD223260297B0A1DE6EA /* Backdrop.swift */; };
 		FC88480542E34D7C8ADA27AE /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000011 /* Models.swift */; };
 		FEB0460934E9B8474CCE5CEA /* MixGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000A1 /* MixGenerator.swift */; };
+		A0CA1D110000000000000000 /* VocalSplitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D100000000000000000 /* VocalSplitter.swift */; };
+		A0CA1D610000000000000000 /* VocalMixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D600000000000000000 /* VocalMixer.swift */; };
+		A0CA1D120000000000000000 /* VocalSplitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D100000000000000000 /* VocalSplitter.swift */; };
+		A0CA1D620000000000000000 /* VocalMixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D600000000000000000 /* VocalMixer.swift */; };
+		A0CA1D130000000000000000 /* VocalSplitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D100000000000000000 /* VocalSplitter.swift */; };
+		A0CA1D630000000000000000 /* VocalMixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D600000000000000000 /* VocalMixer.swift */; };
+		A0CA1D210000000000000000 /* VocalSeparator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D200000000000000000 /* VocalSeparator.swift */; };
+		A0CA1D220000000000000000 /* VocalSeparator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D200000000000000000 /* VocalSeparator.swift */; };
+		A0CA1D230000000000000000 /* VocalSeparator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D200000000000000000 /* VocalSeparator.swift */; };
+		A0CA1D310000000000000000 /* VocalsMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D300000000000000000 /* VocalsMenu.swift */; };
+		A0CA1D320000000000000000 /* VocalsMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D300000000000000000 /* VocalsMenu.swift */; };
+		A0CA1D330000000000000000 /* VocalsMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D300000000000000000 /* VocalsMenu.swift */; };
+		A0CA1D511000000000000000 /* VocalSplit1.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D510000000000000000 /* VocalSplit1.mlpackage */; };
+		A0CA1D512000000000000000 /* VocalSplit1.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D510000000000000000 /* VocalSplit1.mlpackage */; };
+		A0CA1D513000000000000000 /* VocalSplit1.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D510000000000000000 /* VocalSplit1.mlpackage */; };
+		A0CA1D521000000000000000 /* VocalSplit2.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D520000000000000000 /* VocalSplit2.mlpackage */; };
+		A0CA1D522000000000000000 /* VocalSplit2.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D520000000000000000 /* VocalSplit2.mlpackage */; };
+		A0CA1D523000000000000000 /* VocalSplit2.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D520000000000000000 /* VocalSplit2.mlpackage */; };
+		A0CA1D531000000000000000 /* VocalSplit3.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D530000000000000000 /* VocalSplit3.mlpackage */; };
+		A0CA1D532000000000000000 /* VocalSplit3.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D530000000000000000 /* VocalSplit3.mlpackage */; };
+		A0CA1D533000000000000000 /* VocalSplit3.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D530000000000000000 /* VocalSplit3.mlpackage */; };
+		A0CA1D541000000000000000 /* VocalSplit4.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D540000000000000000 /* VocalSplit4.mlpackage */; };
+		A0CA1D542000000000000000 /* VocalSplit4.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D540000000000000000 /* VocalSplit4.mlpackage */; };
+		A0CA1D543000000000000000 /* VocalSplit4.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A0CA1D540000000000000000 /* VocalSplit4.mlpackage */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -500,6 +526,8 @@
 		AA11BB22CC33DD44EE55F002 /* MixCacheTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MixCacheTests.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55F302 /* SearchArtistTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SearchArtistTests.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55F402 /* LyricWordTimingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LyricWordTimingTests.swift; sourceTree = "<group>"; };
+		A0CA1D700000000000000F02 /* VocalSplitterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VocalSplitterTests.swift; sourceTree = "<group>"; };
+		A0CA1D800000000000000F02 /* VocalSeparatorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VocalSeparatorTests.swift; sourceTree = "<group>"; };
 		AAEB2AEB2052627E49050B2F /* UpNextPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UpNextPage.swift; sourceTree = "<group>"; };
 		AC64675BCED89523D6B47E4D /* MacNowPlayingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacNowPlayingView.swift; sourceTree = "<group>"; };
 		B473B77C7F39B4A0C89FD065 /* LyricsOnServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LyricsOnServer.swift; sourceTree = "<group>"; };
@@ -655,6 +683,14 @@
 		F3ED660F64818D6B1834B987 /* MacSettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MacSettingsView.swift; sourceTree = "<group>"; };
 		FB4842AA570A859BDF677639 /* PlaylistMembershipCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistMembershipCache.swift; sourceTree = "<group>"; };
 		FFB810DD93B73BC5A1020C86 /* LyricsSyncView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LyricsSyncView.swift; sourceTree = "<group>"; };
+		A0CA1D100000000000000000 /* VocalSplitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocalSplitter.swift; sourceTree = "<group>"; };
+		A0CA1D600000000000000000 /* VocalMixer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocalMixer.swift; sourceTree = "<group>"; };
+		A0CA1D200000000000000000 /* VocalSeparator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocalSeparator.swift; sourceTree = "<group>"; };
+		A0CA1D300000000000000000 /* VocalsMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocalsMenu.swift; sourceTree = "<group>"; };
+		A0CA1D510000000000000000 /* VocalSplit1.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = VocalSplit1.mlpackage; sourceTree = "<group>"; };
+		A0CA1D520000000000000000 /* VocalSplit2.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = VocalSplit2.mlpackage; sourceTree = "<group>"; };
+		A0CA1D530000000000000000 /* VocalSplit3.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = VocalSplit3.mlpackage; sourceTree = "<group>"; };
+		A0CA1D540000000000000000 /* VocalSplit4.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = VocalSplit4.mlpackage; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -761,6 +797,8 @@
 				AA11BB22CC33DD44EE55F002 /* MixCacheTests.swift */,
 				AA11BB22CC33DD44EE55F302 /* SearchArtistTests.swift */,
 				AA11BB22CC33DD44EE55F402 /* LyricWordTimingTests.swift */,
+				A0CA1D700000000000000F02 /* VocalSplitterTests.swift */,
+				A0CA1D800000000000000F02 /* VocalSeparatorTests.swift */,
 				E1000002000000000000A004 /* RadarRulesTests.swift */,
 				E1000002000000000000A007 /* LyricsVersionTests.swift */,
 				E1000002000000000000A00E /* SoulseekPickTests.swift */,
@@ -877,6 +915,7 @@
 				E100000200000000000000F2 /* AppIcon.icon */,
 				E10000020000000000000060 /* MusicIntents.swift */,
 				E10000020000000000000070 /* Localizable.xcstrings */,
+				A0CA1D500000000000000000 /* VocalModel */,
 				E10000020000000000000090 /* PrivacyInfo.xcprivacy */,
 				E10000050000000000000003 /* Models */,
 				E10000050000000000000004 /* Services */,
@@ -911,6 +950,9 @@
 				E10000020000000000000050 /* DownloadManager.swift */,
 				E10000020000000000000080 /* AppLogger.swift */,
 				E10000020000000000000085 /* EqualizerManager.swift */,
+				A0CA1D200000000000000000 /* VocalSeparator.swift */,
+				A0CA1D100000000000000000 /* VocalSplitter.swift */,
+				A0CA1D600000000000000000 /* VocalMixer.swift */,
 				E10000020000000000000087 /* AudioCacheManager.swift */,
 				E10000020000000000000089 /* KeychainHelper.swift */,
 				E10000020000000000000091 /* CarPlaySceneDelegate.swift */,
@@ -1020,6 +1062,7 @@
 				E1000002000000000000A00F /* WorkshopGrid.swift */,
 				E10000020000000000000086 /* CircularProgressView.swift */,
 				E10000020000000000000088 /* TappableArtistText.swift */,
+				A0CA1D300000000000000000 /* VocalsMenu.swift */,
 				40E8E704D9B72925B6B94399 /* ImageCropView.swift */,
 				6480DFF57E2F7E6FEEAD13EB /* EqualizerView.swift */,
 				A1B2C3D4E5F6A7B8C9D0E1F3 /* ToastManager.swift */,
@@ -1072,6 +1115,17 @@
 				E100000200000000000000FE /* PageTint.swift */,
 			);
 			path = Covers;
+			sourceTree = "<group>";
+		};
+		A0CA1D500000000000000000 /* VocalModel */ = {
+			isa = PBXGroup;
+			children = (
+				A0CA1D510000000000000000 /* VocalSplit1.mlpackage */,
+				A0CA1D520000000000000000 /* VocalSplit2.mlpackage */,
+				A0CA1D530000000000000000 /* VocalSplit3.mlpackage */,
+				A0CA1D540000000000000000 /* VocalSplit4.mlpackage */,
+			);
+			path = VocalModel;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -1448,6 +1502,14 @@
 				564EFF4D68EA7CD51EC13558 /* DownloadManager.swift in Sources */,
 				058106583F471B763E5AE020 /* AppLogger.swift in Sources */,
 				33030E571702CA856032DAC1 /* EqualizerManager.swift in Sources */,
+				A0CA1D541000000000000000 /* VocalSplit4.mlpackage in Sources */,
+				A0CA1D531000000000000000 /* VocalSplit3.mlpackage in Sources */,
+				A0CA1D521000000000000000 /* VocalSplit2.mlpackage in Sources */,
+				A0CA1D511000000000000000 /* VocalSplit1.mlpackage in Sources */,
+				A0CA1D310000000000000000 /* VocalsMenu.swift in Sources */,
+				A0CA1D210000000000000000 /* VocalSeparator.swift in Sources */,
+				A0CA1D110000000000000000 /* VocalSplitter.swift in Sources */,
+				A0CA1D610000000000000000 /* VocalMixer.swift in Sources */,
 				C174628DE11A7FBA50005F20 /* AudioCacheManager.swift in Sources */,
 				E2AB7DFEAE62CBEEBBDDEA26 /* KeychainHelper.swift in Sources */,
 				303A113024F282DB52D93321 /* MusicBrainzService.swift in Sources */,
@@ -1532,6 +1594,14 @@
 				EBEB7A689B00639BFDCF12E6 /* DownloadManager.swift in Sources */,
 				260922167542C20F9CDAD108 /* AppLogger.swift in Sources */,
 				0C0C91083850C250BECEEC43 /* EqualizerManager.swift in Sources */,
+				A0CA1D542000000000000000 /* VocalSplit4.mlpackage in Sources */,
+				A0CA1D532000000000000000 /* VocalSplit3.mlpackage in Sources */,
+				A0CA1D522000000000000000 /* VocalSplit2.mlpackage in Sources */,
+				A0CA1D512000000000000000 /* VocalSplit1.mlpackage in Sources */,
+				A0CA1D320000000000000000 /* VocalsMenu.swift in Sources */,
+				A0CA1D220000000000000000 /* VocalSeparator.swift in Sources */,
+				A0CA1D120000000000000000 /* VocalSplitter.swift in Sources */,
+				A0CA1D620000000000000000 /* VocalMixer.swift in Sources */,
 				B14BB8B8B6119F8BED515D05 /* AudioCacheManager.swift in Sources */,
 				F4367F560164A20E2291171A /* KeychainHelper.swift in Sources */,
 				CB0915AA49DFE0752C781019 /* MusicBrainzService.swift in Sources */,
@@ -1634,6 +1704,8 @@
 				AA11BB22CC33DD44EE55F001 /* MixCacheTests.swift in Sources */,
 				AA11BB22CC33DD44EE55F301 /* SearchArtistTests.swift in Sources */,
 				AA11BB22CC33DD44EE55F401 /* LyricWordTimingTests.swift in Sources */,
+				A0CA1D700000000000000F01 /* VocalSplitterTests.swift in Sources */,
+				A0CA1D800000000000000F01 /* VocalSeparatorTests.swift in Sources */,
 				E1000001000000000000A004 /* RadarRulesTests.swift in Sources */,
 				E1000001000000000000A007 /* LyricsVersionTests.swift in Sources */,
 				77A9CB5F0B5F8E39FF5CBDAB /* LocalSearchTests.swift in Sources */,
@@ -1698,6 +1770,14 @@
 				E10000010000000000000084 /* DownloadManagerView.swift in Sources */,
 				E10000010000000000000082 /* LandscapeClockView.swift in Sources */,
 				E10000010000000000000085 /* EqualizerManager.swift in Sources */,
+				A0CA1D543000000000000000 /* VocalSplit4.mlpackage in Sources */,
+				A0CA1D533000000000000000 /* VocalSplit3.mlpackage in Sources */,
+				A0CA1D523000000000000000 /* VocalSplit2.mlpackage in Sources */,
+				A0CA1D513000000000000000 /* VocalSplit1.mlpackage in Sources */,
+				A0CA1D330000000000000000 /* VocalsMenu.swift in Sources */,
+				A0CA1D230000000000000000 /* VocalSeparator.swift in Sources */,
+				A0CA1D130000000000000000 /* VocalSplitter.swift in Sources */,
+				A0CA1D630000000000000000 /* VocalMixer.swift in Sources */,
 				E10000010000000000000086 /* CircularProgressView.swift in Sources */,
 				E10000010000000000000087 /* AudioCacheManager.swift in Sources */,
 				E10000010000000000000088 /* TappableArtistText.swift in Sources */,

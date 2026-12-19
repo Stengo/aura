@@ -13,6 +13,12 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
     private let delegateQueue = DispatchQueue(label: "com.aura.musika.audiocache", qos: .userInitiated)
     private var activeTasks: [String: URLSessionDataTask] = [:]
     private let lock = NSLock()
+    /// Songs left before their copy began.
+    private var abandoned: Set<String> = []
+    /// Songs streaming whose player isn't ready yet.
+    private var starting: Set<String> = []
+    /// Songs whose opening is on its way: the whole copy waits for it.
+    private var openings: Set<String> = []
 
     private let metadataCacheKey = "musika_cached_audio_metadata"
     private var cachedMetadata: [String: Song] = [:]
@@ -131,16 +137,28 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
 
         // Not cached — use real URL directly for instant progressive playback
         AppLogger.shared.log("🌐 Streaming directly: \(songId) | mode: \(usesTranscoding ? "mp3" : "source")")
+        lock.lock()
+        starting.insert(songId)
+        lock.unlock()
         // Start background cache download
         if AppSettings.shared.cacheEnabled {
             // A converted stream asked for twice at once is converted once: the second request
             // reads the server's file while it is still being written. Started first, the cache
             // download left the player that half-empty file, which held no audio track yet
             // (CoreMedia -12640) and skipped song after song — so the player asks first.
-            // ponytail: fixed head start; tie it to the item's readyToPlay if 3 s proves short.
-            let delay: TimeInterval = usesTranscoding ? 3 : 0
-            DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.backgroundCache(songId: songId, realURL: realURL, bitRate: bitRate, transcoded: usesTranscoding)
+            lock.lock()
+            abandoned.remove(songId)
+            lock.unlock()
+            // ponytail: fixed head start for those; tie it to `hasStarted` if 3 s proves short.
+            // Not a delayed block on the global queue: on the Apple TV those never ran.
+            Task.detached(priority: .userInitiated) {
+                // Sent as it is, a song starts sooner with the line to itself, and so do its
+                // vocals, which need only the opening.
+                if usesTranscoding { try? await Task.sleep(for: .seconds(3)) } else { await self.waitForStart(of: songId) }
+                try? await Task.sleep(for: .milliseconds(100))
+                while self.isFetchingOpening(songId) { try? await Task.sleep(for: .milliseconds(50)) }
+                guard !self.isAbandoned(songId) else { return }
+                self.backgroundCache(songId: songId, realURL: realURL, bitRate: bitRate, transcoded: usesTranscoding)
             }
         }
         return Self.streamItem(realURL)
@@ -244,14 +262,110 @@ final class AudioCacheManager: NSObject, AVAssetResourceLoaderDelegate, @uncheck
             enforceCacheLimit()
         }
         let ext = transcoded ? "mp3" : (song.suffix?.lowercased() ?? "mp3")
-        let named = FileManager.default.temporaryDirectory.appendingPathComponent("\(song.id)-copy.\(ext)")
-        try? FileManager.default.removeItem(at: named)
+        // A link for each caller, who removes it when done: shared, one took it from another.
+        let named = FileManager.default.temporaryDirectory.appendingPathComponent("\(song.id)-\(UUID().uuidString)-copy.\(ext)")
         do {
             try FileManager.default.linkItem(at: file, to: named)
         } catch {
             guard (try? FileManager.default.copyItem(at: file, to: named)) != nil else { return nil }
         }
         return named
+    }
+
+    /// The first quarter minute or so of a song not on disk yet, to work on while the rest arrives.
+    /// Only for FLAC sent as it is: cut short it still decodes, sample for sample.
+    func opening(of song: Song, server: ServerConfig, bitRate: Int?) async -> URL? {
+        guard song.suffix?.lowercased() == "flac", let size = song.size, let duration = song.duration, duration > 60,
+              !shouldTranscodeStream(songSuffix: song.suffix, songContentType: song.contentType),
+              DownloadManager.shared.localURL(for: song.id) == nil,
+              !isCached(songId: song.id, bitRate: bitRate, transcoded: false),
+              let url = SubsonicClient.shared.streamURL(server: server, id: song.id, maxBitRate: bitRate,
+                                                        songSuffix: song.suffix, songContentType: song.contentType)
+        else { return nil }
+        // The cover art sits in front of the music.
+        let bytes = size / duration * 16 + 1_500_000
+        var request = ServerHeaders.request(url)
+        request.setValue("bytes=0-\(bytes - 1)", forHTTPHeaderField: "Range")
+        request.timeoutInterval = 10
+        setFetchingOpening(song.id, true)
+        defer { setFetchingOpening(song.id, false) }
+        guard bytes < size, let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 206, data.starts(with: Data("fLaC".utf8))
+        else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(song.id)-\(UUID().uuidString)-opening.flac")
+        return (try? data.write(to: file, options: .atomic)) == nil ? nil : file
+    }
+
+    /// `localCopy` for a song that may have just started: a download of it already under way,
+    /// or about to be, is waited for rather than asked for twice. A server converting the
+    /// song as it sends would answer the second request with a half-written file.
+    func settledCopy(of song: Song, server: ServerConfig, bitRate: Int?) async -> URL? {
+        let transcoded = shouldTranscodeStream(songSuffix: song.suffix, songContentType: song.contentType)
+        var patience = AppSettings.shared.cacheEnabled ? 40 : 0
+        while DownloadManager.shared.localURL(for: song.id) == nil,
+              !isCached(songId: song.id, bitRate: bitRate, transcoded: transcoded) {
+            if !isFetching(song.id) {
+                guard patience > 0 else { break }
+                patience -= 1
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+            if Task.isCancelled { return nil }
+        }
+        return await localCopy(of: song, server: server, bitRate: bitRate)
+    }
+
+    /// Gives up copying a converted song that was left: each copy has the server convert the
+    /// whole song, and while a few are under way it has nothing left for the one playing next.
+    func abandon(_ song: Song) {
+        guard shouldTranscodeStream(songSuffix: song.suffix, songContentType: song.contentType) else { return }
+        lock.lock()
+        abandoned.insert(song.id)
+        let task = activeTasks.removeValue(forKey: song.id)
+        lock.unlock()
+        task?.cancel()
+    }
+
+    /// The player has enough of the song to begin: the line is free for the rest.
+    func hasStarted(_ songId: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        starting.remove(songId)
+    }
+
+    private func isStarting(_ songId: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return starting.contains(songId)
+    }
+
+    /// Five seconds at most, for an item that is dropped or lined up for later.
+    private func waitForStart(of songId: String) async {
+        for _ in 0..<100 where isStarting(songId) { try? await Task.sleep(for: .milliseconds(50)) }
+        hasStarted(songId)
+    }
+
+    private func isFetchingOpening(_ songId: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return openings.contains(songId)
+    }
+
+    private func setFetchingOpening(_ songId: String, _ isFetching: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        if isFetching { openings.insert(songId) } else { openings.remove(songId) }
+    }
+
+    private func isAbandoned(_ songId: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return abandoned.contains(songId)
+    }
+
+    private func isFetching(_ songId: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return activeTasks[songId] != nil
     }
 
     /// Prefetch a song into cache without playing it

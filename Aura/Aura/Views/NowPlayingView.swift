@@ -2141,6 +2141,11 @@ struct SongActionsRow: View, Equatable {
                 Button { showEqualizer = true } label: {
                     Label("Equalizer", systemImage: "slider.vertical.3")
                 }
+                if !song.isPreview {
+                    Menu { VocalsPicker(player: player) } label: {
+                        if player.vocalLevel < 1 { VocalStatusLabel(player: player) } else { Label("Vocals", systemImage: "music.mic") }
+                    }
+                }
                 // A semitone at a time, speed and all, as on a turntable.
                 ControlGroup {
                     Button { player.pitchSemitones -= 1 } label: {

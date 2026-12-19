@@ -17,7 +17,14 @@ final class AudioPlayer {
 
     var currentSong: Song? {
         // The pitch is for the song it was set on: the next one starts back at 0.
-        didSet { if oldValue?.id != currentSong?.id, pitchSemitones != 0 { pitchSemitones = 0 } }
+        didSet {
+            guard oldValue?.id != currentSong?.id else { return }
+            if pitchSemitones != 0 { pitchSemitones = 0 }
+            switchedToCopy = nil
+            if let oldValue { AudioCacheManager.shared.abandon(oldValue) }
+            // A moment later, when the queue has moved on with the song.
+            DispatchQueue.main.async { self.followVocals() }
+        }
     }
     var queue: [Song] = [] { didSet { syncQueueToRemote() } }
     var userQueue: [Song] = [] { didSet { syncQueueToRemote() } }
@@ -161,6 +168,8 @@ final class AudioPlayer {
     #endif
     /// The song fading out under the next one during a crossfade, on a player of its own.
     private var fadingPlayer: AVPlayer?
+    /// The song last switched from its converted stream to its copy on disk, or tried.
+    private var switchedToCopy: String?
     private var crossfadeTask: Task<Void, Never>?
     /// How far the incoming song has faded in: 1 outside a crossfade.
     private var fadeInLevel: Float = 1
@@ -174,6 +183,37 @@ final class AudioPlayer {
             // Controlling another device: the pitch is its player's, sent there.
             if let remote, !isMirroring { remote(.pitch(pitchSemitones)) } else { applyPitch() }
         }
+    }
+
+    /// How loud the lead vocals are, 0...1: 1 is the song as recorded, 0 the band alone, for
+    /// singing over. It stays through the queue, but not into the next launch, where a song
+    /// without its singer would only look broken.
+    var vocalLevel = 1.0 {
+        didSet {
+            guard vocalLevel != oldValue else { return }
+            if let remote, !isMirroring { remote(.vocals(vocalLevel)) } else { followVocals() }
+        }
+    }
+
+    /// The splitter told what plays and what comes next. Nothing is split here while the song
+    /// plays on another device.
+    private func followVocals() {
+        VocalSeparator.shared.follow(remote == nil ? currentSong : nil, next: upcomingSong, level: vocalLevel, at: currentTime)
+    }
+
+    #if DEBUG && os(tvOS)
+    /// What the player itself says, for the TV's launch arguments: "playing" on screen isn't it.
+    var debugState: String {
+        guard let player, let item = player.currentItem else { return "no player item" }
+        let buffered = item.loadedTimeRanges.first?.timeRangeValue
+        return "\(currentSong?.title ?? "-") | on screen: \(isPlaying) | control \(player.timeControlStatus.rawValue) rate \(player.rate) waiting: \(player.reasonForWaitingToPlay?.rawValue ?? "-") | item \(item.status.rawValue) at \(item.currentTime().seconds) buffered \(buffered?.end.seconds ?? 0) of \(item.duration.seconds) | session route \(AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue)) | tap \(item.audioMix != nil)"
+    }
+    #endif
+
+    /// The song that plays after this one as the queue stands: the user's own queue first.
+    private var upcomingSong: Song? {
+        let next = userQueue.first ?? (queueIndex + 1 < queue.count ? queue[queueIndex + 1] : repeatMode == .all ? queue.first : nil)
+        return next?.isPreview == true ? nil : next
     }
 
     /// The speed the pitch sets, passed to the Lock Screen and the car so their bar keeps time.
@@ -874,7 +914,7 @@ final class AudioPlayer {
         let playerItem = makePlayerItem(for: song, server: server, bitRate: bitRate)
         observePlayerItem(playerItem, song: song)
         observeBuffer(playerItem, songId: song.id)
-        EqualizerManager.shared.attachToPlayerItem(playerItem, fadeOut: song.isPreview ? Self.previewFade : nil)
+        EqualizerManager.shared.attachToPlayerItem(playerItem, playing: song, fadeOut: song.isPreview ? Self.previewFade : nil)
         player = AVQueuePlayer(playerItem: playerItem)
         applyOutputVolume(for: song)
         // A new player starts at 1×: a song played again on repeat keeps the pitch it shows.
@@ -1368,7 +1408,9 @@ final class AudioPlayer {
         let playerItem = makePlayerItem(for: song, server: server, bitRate: bitRate)
         observePlayerItem(playerItem, song: song)
         observeBuffer(playerItem, songId: song.id)
-        EqualizerManager.shared.attachToPlayerItem(playerItem, fadeOut: song.isPreview ? Self.previewFade : nil)
+        // With the vocals down, the line is needed for the part of the song to split first.
+        if vocalLevel < 1 { playerItem.preferredForwardBufferDuration = 10 }
+        EqualizerManager.shared.attachToPlayerItem(playerItem, playing: song, fadeOut: song.isPreview ? Self.previewFade : nil)
         player = AVQueuePlayer(playerItem: playerItem)
         // This path never applied the fader: every song started from here played at full
         // level until the fader was next touched.
@@ -1414,6 +1456,11 @@ final class AudioPlayer {
                 self.duration = d
             }
             self.updateNowPlayingInfo()
+            VocalSeparator.shared.refresh(self.currentSong?.id)
+            self.switchToCopyIfNeeded()
+            if self.currentTime > 6, let item = self.player?.currentItem, item.preferredForwardBufferDuration == 10 {
+                item.preferredForwardBufferDuration = 0
+            }
 
             // Prefetch next track at ~80% progress
             if !self.hasPrefetchedNext, self.duration > 0, self.currentTime / self.duration >= 0.8 {
@@ -1472,7 +1519,7 @@ final class AudioPlayer {
               let current = queuePlayer.currentItem,
               let server = ServerManager.shared.currentServer else { return }
         let item = makePlayerItem(for: song, server: server, bitRate: AppSettings.shared.effectiveStreamingQuality.bitRate)
-        EqualizerManager.shared.attachToPlayerItem(item)
+        EqualizerManager.shared.attachToPlayerItem(item, playing: song)
         queuePlayer.insert(item, after: current)
         queuePlayer.actionAtItemEnd = .advance
         queuedNext = (item, song.id)
@@ -1693,7 +1740,10 @@ final class AudioPlayer {
                 // A stream the server converts as it sends states no length, and one begun
                 // partway counts from there: both are measured against the song's own.
                 let length = self.streamOffset == 0 && dur > 0 ? dur : self.duration
-                self.bufferProgress = length > 0 ? min((self.streamOffset + buffered) / length, 1.0) : 0
+                let progress = length > 0 ? min((self.streamOffset + buffered) / length, 1.0) : 0
+                // Word of it comes many times a second while a song loads, and each one redraws
+                // the screen: a percent at a time is all the bar can show.
+                if abs(progress - self.bufferProgress) >= 0.01 || (progress == 1) != (self.bufferProgress == 1) { self.bufferProgress = progress }
             }
         }
     }
@@ -1706,6 +1756,7 @@ final class AudioPlayer {
                 AppLogger.shared.log("🎧 PlayerItem status unknown for \(song.title)")
             case .readyToPlay:
                 AppLogger.shared.log("✅ PlayerItem readyToPlay for \(song.title)")
+                AudioCacheManager.shared.hasStarted(song.id)
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.consecutiveFailures = 0
@@ -1723,6 +1774,7 @@ final class AudioPlayer {
                 }
             case .failed:
                 AppLogger.shared.log("❌ PlayerItem failed for \(song.title): \(item.error?.localizedDescription ?? "unknown error")")
+                AudioCacheManager.shared.hasStarted(song.id)
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self, self.currentSong?.id == song.id else { return }
                     self.isBuffering = false
@@ -1836,21 +1888,57 @@ final class AudioPlayer {
 
     /// The song again from the server, held on `time` until it is ready and seeks there.
     private func resumeAfterBreak(_ song: Song, at time: TimeInterval) {
-        guard let server = ServerManager.shared.currentServer else { return }
         AppLogger.shared.log("🔁 Stream broke at \(Int(time))s of \(song.title): picking it up again")
+        restart(song, at: time)
+    }
+
+    /// The same song from a new item, on a player of its own: the queue player drops a broken item
+    /// in its own time, and took the new one put in its place along with it. Nothing played, and
+    /// nothing said so.
+    private func restart(_ song: Song, at time: TimeInterval) {
+        guard let server = ServerManager.shared.currentServer else { return }
+        dropQueuedNext()
+        player?.pause()
+        if let observer = timeObserver {
+            player?.removeTimeObserver(observer)
+            timeObserver = nil
+        }
+        playerItemStatusObservation?.invalidate()
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
+        center.removeObserver(self, name: .AVPlayerItemFailedToPlayToEndTime, object: nil)
+        center.removeObserver(self, name: .AVPlayerItemNewErrorLogEntry, object: nil)
+
         let item = makePlayerItem(for: song, server: server, bitRate: AppSettings.shared.effectiveStreamingQuality.bitRate)
         streamOffset = 0
         streamClockUnchecked = false
-        isSeeking = true
-        pendingSeekTime = time
+        // At the very start there is nowhere to go back to.
+        isSeeking = time > 1
+        pendingSeekTime = time > 1 ? time : nil
         currentTime = time
         observePlayerItem(item, song: song)
         observeBuffer(item, songId: song.id)
-        EqualizerManager.shared.attachToPlayerItem(item)
-        watchEnd(of: item)
-        player?.replaceCurrentItem(with: item)
+        EqualizerManager.shared.attachToPlayerItem(item, playing: song)
+        player = AVQueuePlayer(playerItem: item)
+        applyOutputVolume(for: song)
         applyPitch()
+        watchPlayback(of: item)
         if isPlaying { player?.play() }
+    }
+
+    /// A song the server converts as it sends gets no tap: the system ignores one on a stream
+    /// without a length. With the vocals turned down, the song moves over to its copy on disk
+    /// once that is complete.
+    // ponytail: a short gap, once. A second player started in step would hide it, but on the
+    // Apple TV it never gets ready while the first one plays.
+    private func switchToCopyIfNeeded() {
+        guard vocalLevel < 1, remote == nil, isPlaying, fadingPlayer == nil, let song = currentSong, switchedToCopy != song.id,
+              playsLiveConversion,
+              AudioCacheManager.shared.hasCachedAudio(for: song, bitRate: AppSettings.shared.effectiveStreamingQuality.bitRate)
+        else { return }
+        switchedToCopy = song.id
+        AppLogger.shared.log("🔀 \(song.title) moves to its copy on disk at \(Int(currentTime))s")
+        restart(song, at: currentTime)
     }
 
     #if os(iOS)
@@ -2121,24 +2209,13 @@ final class AudioPlayer {
 
     /// Begin caching the next track in queue when the current song is near completion
     private func prefetchNextTrack() {
-
-        // Determine next song: user queue first, then main queue
-        let nextSong: Song?
-        if !userQueue.isEmpty {
-            nextSong = userQueue.first
-        } else if queueIndex + 1 < queue.count {
-            nextSong = queue[queueIndex + 1]
-        } else if repeatMode == .all, !queue.isEmpty {
-            nextSong = queue[0]
-        } else {
-            nextSong = nil
-        }
-
-        guard let song = nextSong, !song.isPreview else { return }
+        guard let song = upcomingSong else { return }
         fetchLyricsAhead(for: song)
         guard let server = ServerManager.shared.currentServer else { return }
         let bitRate = AppSettings.shared.effectiveStreamingQuality.bitRate
         AudioCacheManager.shared.prefetch(songId: song.id, server: server, bitRate: bitRate, songSuffix: song.suffix, songContentType: song.contentType)
+        // The queue may have changed since the song began.
+        followVocals()
     }
 
     /// A song that isn't on the album Now Playing names was added after it — by autoplay,
@@ -2295,7 +2372,7 @@ final class AudioPlayer {
         updateNowPlayingInfo()
         observePlayerItem(item, song: song)
         observeBuffer(item, songId: song.id)
-        EqualizerManager.shared.attachToPlayerItem(item)
+        EqualizerManager.shared.attachToPlayerItem(item, playing: song, offset: streamOffset)
         watchEnd(of: item)
         player?.replaceCurrentItem(with: item)
         applyPitch()
@@ -2992,7 +3069,7 @@ final class AudioPlayer {
         else { return false }
 
         let item = makePlayerItem(for: full, server: server, bitRate: AppSettings.shared.effectiveStreamingQuality.bitRate)
-        await EqualizerManager.shared.attach(to: item)
+        await EqualizerManager.shared.attach(to: item, playing: full)
         let incoming = AVPlayer(playerItem: item)
         // Required for a start set by the host clock.
         incoming.automaticallyWaitsToMinimizeStalling = false
@@ -3374,6 +3451,13 @@ final class AudioPlayer {
 
         // 1. Try exact match first via /api/get
         if let result = await lrclibExactMatch(artist: artist, title: song.title, album: song.album ?? "", duration: song.duration ?? 0) {
+            // The sheet filed under this very album can be a plain one while another of the same
+            // recording is timed: that one follows the singer.
+            if timed, (result["syncedLyrics"] as? String ?? "").isEmpty,
+               let synced = await lrclibSearch(artist: artist, title: song.title, duration: song.duration,
+                                               generation: generation, syncedOnly: true) {
+                return await applyLRCLIBResult(synced, generation: generation)
+            }
             return await applyLRCLIBResult(result, generation: generation, timed: timed)
         }
 
@@ -3448,7 +3532,7 @@ final class AudioPlayer {
     /// song rarely agree to within a few seconds unless they are the same recording. Where
     /// the track's length is known, anything more than 8s out is rejected outright rather
     /// than ranked, because a wrong lyric sheet is worse than none.
-    private func bestLRCLIBMatch(_ results: [[String: Any]], duration: Int?) -> [String: Any]? {
+    private func bestLRCLIBMatch(_ results: [[String: Any]], duration: Int?, syncedOnly: Bool = false) -> [String: Any]? {
         func hasLyrics(_ entry: [String: Any]) -> Bool {
             ((entry["syncedLyrics"] as? String)?.isEmpty == false)
                 || ((entry["plainLyrics"] as? String)?.isEmpty == false)
@@ -3457,14 +3541,14 @@ final class AudioPlayer {
             (entry["syncedLyrics"] as? String)?.isEmpty == false
         }
 
-        var candidates = results.filter(hasLyrics)
+        var candidates = results.filter(syncedOnly ? isSynced : hasLyrics)
         guard !candidates.isEmpty else { return nil }
 
         if let duration, duration > 0 {
             let target = Double(duration)
             candidates = candidates.filter { entry in
                 guard let length = entry["duration"] as? Double else { return false }
-                return abs(length - target) <= 8
+                return abs(length - target) <= (syncedOnly ? 3 : 8)
             }
             guard !candidates.isEmpty else {
                 AppLogger.shared.log("🎵 LRCLIB: \(results.count) results, none within 8s of \(duration)s — rejected")
@@ -3483,7 +3567,7 @@ final class AudioPlayer {
         return candidates.first(where: isSynced) ?? candidates.first
     }
 
-    private func lrclibSearch(artist: String, title: String, duration: Int?, generation: Int) async -> [String: Any]? {
+    private func lrclibSearch(artist: String, title: String, duration: Int?, generation: Int, syncedOnly: Bool = false) async -> [String: Any]? {
         await publishLyrics(generation) { self.lyricsStatus = String(localized: "Searching LRCLIB...") }
         var components = URLComponents(string: "https://lrclib.net/api/search")
         components?.queryItems = [
@@ -3497,7 +3581,7 @@ final class AudioPlayer {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
             guard let results = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
-            if let best = bestLRCLIBMatch(results, duration: duration) {
+            if let best = bestLRCLIBMatch(results, duration: duration, syncedOnly: syncedOnly) {
                 AppLogger.shared.log("🎵 LRCLIB search: matched 1 of \(results.count) results")
                 return best
             }

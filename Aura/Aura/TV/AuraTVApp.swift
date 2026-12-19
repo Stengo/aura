@@ -34,17 +34,79 @@ struct AuraTVApp: App {
                        let songs = try? await SubsonicClient.shared.getRandomSongs(server: server, size: 20) {
                         TVPlayback.shared.play(songs, source: .search(query: ""))
                     }
+                    // `-tvWatch` logs every two seconds what the player is really doing.
+                    if CommandLine.arguments.contains("-tvWatch") {
+                        let frames = FrameWatch()
+                        Task { while true {
+                            AppLogger.shared.log("👀 \(player.debugState) | \(frames.report()) | vocals \(player.vocalLevel) \(VocalSeparator.shared.status) | heat \(ProcessInfo.processInfo.thermalState.rawValue)")
+                            try? await Task.sleep(for: .seconds(2))
+                        } }
+                    }
+                    // `-tvSongs "name"` plays what the server finds under a name, an artist's songs for one.
+                    if let i = CommandLine.arguments.firstIndex(of: "-tvSongs"), i + 1 < CommandLine.arguments.count,
+                       let songs = try? await SubsonicClient.shared.search3(server: server, query: CommandLine.arguments[i + 1]).song {
+                        TVPlayback.shared.play(songs, source: .search(query: CommandLine.arguments[i + 1]))
+                    }
+                    // `-tvVocals N` turns the vocals down to N, 0...1, to hear karaoke without the remote.
+                    if let i = CommandLine.arguments.firstIndex(of: "-tvVocals"), i + 1 < CommandLine.arguments.count,
+                       let level = Double(CommandLine.arguments[i + 1]) { player.vocalLevel = level }
                     // `-tvSeek N` jumps N seconds in, so the lyrics show mid-song (the simulator plays no audio).
                     let args = CommandLine.arguments
                     if let i = args.firstIndex(of: "-tvSeek"), i + 1 < args.count, let t = TimeInterval(args[i + 1]) {
                         try? await Task.sleep(for: .seconds(5))
                         player.seek(to: t)
                     }
+                    // `-tvToggle N` turns the vocals off and on twenty times, N seconds after the start.
+                    if let i = args.firstIndex(of: "-tvToggle"), i + 1 < args.count, let t = TimeInterval(args[i + 1]) {
+                        try? await Task.sleep(for: .seconds(t))
+                        for round in 1...20 {
+                            player.vocalLevel = 1
+                            try? await Task.sleep(for: .milliseconds(round % 4 == 0 ? 1500 : 250))
+                            player.vocalLevel = 0
+                            try? await Task.sleep(for: .milliseconds(round % 4 == 0 ? 1500 : 250))
+                            AppLogger.shared.log("🎤 Toggled \(round)×, \(os_proc_available_memory() >> 20) MB free, \(VocalSeparator.shared.status), out: \(VocalSeparator.shared.isHeard)")
+                        }
+                    }
+                    // `-tvSkip N` goes to the next song N seconds after the start.
+                    if let i = args.firstIndex(of: "-tvSkip"), i + 1 < args.count, let t = TimeInterval(args[i + 1]) {
+                        // `-tvSkips M` does it M times.
+                        let times = args.firstIndex(of: "-tvSkips").flatMap { $0 + 1 < args.count ? Int(args[$0 + 1]) : nil } ?? 1
+                        for _ in 0..<times {
+                            try? await Task.sleep(for: .seconds(t))
+                            player.next()
+                        }
+                    }
                     #endif
                 }
         }
     }
 }
+
+#if DEBUG
+/// Counts the frames the main thread was late for, which is where an animation stutters.
+@MainActor
+private final class FrameWatch: NSObject {
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0, frames = 0, late = 0, worst: CFTimeInterval = 0
+
+    override init() {
+        super.init()
+        link = CADisplayLink(target: self, selector: #selector(tick))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let gap = link.timestamp - last
+        if last > 0 { frames += 1; worst = max(worst, gap); if gap > link.duration * 1.5 { late += 1 } }
+        last = link.timestamp
+    }
+
+    func report() -> String {
+        defer { frames = 0; late = 0; worst = 0 }
+        return "frames \(frames), late \(late), worst \(Int(worst * 1000)) ms"
+    }
+}
+#endif
 
 /// Starting playback from any page: the queue handed to the player, and Now Playing brought up
 /// over everything, as the TV's own music app does.

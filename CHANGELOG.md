@@ -4,6 +4,13 @@ All notable changes to Aura are documented here.
 
 Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Karaoke from any song: turn the lead vocals down or take them out, with the backing vocals left in. It is under the controls on the Apple TV, where the screen keeps saying whether the voice is really gone, in the Now Playing menu on the iPhone and iPad, and in the Controls menu on the Mac; an iPhone playing on the Apple TV sets it there. Songs are split on the device as they play, and nothing is sent anywhere. The first use after an install or update takes the Apple TV a minute or two to set up. Songs over 15 minutes keep their vocals.
+- Apple TV: choose the streaming quality in Settings. Songs now arrive there as the original files unless you pick a lower one.
+- Now Playing on the Apple TV is smoother, above all while a song loads.
+- Fixed: a song whose stream breaks right at the start stays silent instead of being tried again, songs skipped past go on being downloaded, untimed lyrics are shown when LRCLIB has timed ones for the same recording, the Apple TV never moves on from the first lines of untimed lyrics, and the remote can't leave play/pause in its Now Playing.
+
 ## [1.8.0] — 2026-11-23
 
 - Apple TV: Aura on the big screen, with Home, Library, Search, album and artist pages, and a quiet Now Playing whose controls fade after a few seconds; larger synced lyrics can be switched on from the TV, the iPhone or the Mac.

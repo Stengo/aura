@@ -95,9 +95,21 @@ enum FaceFraming {
         return (0.2126 * CGFloat(pixel[0]) + 0.7152 * CGFloat(pixel[1]) + 0.0722 * CGFloat(pixel[2])) / 255
     }
 
+    /// Whether pictures are read with Vision at all. Not on the Apple TV: its requests never came
+    /// back there, one stuck thread for every picture until the rest of the app had none left to
+    /// work on. Covers are framed as if no face had been found.
+    static var isVisionSafe: Bool {
+        #if os(tvOS)
+        false
+        #else
+        true
+        #endif
+    }
+
     /// All the faces in an upright picture together, normalised with a top-left origin;
     /// people far smaller than the biggest face are left out as background.
     static func faces(in cg: CGImage) -> CGRect? {
+        guard isVisionSafe else { return nil }
         let request = VNDetectFaceRectanglesRequest()
         do {
             try VNImageRequestHandler(cgImage: cg, orientation: .up).perform([request])

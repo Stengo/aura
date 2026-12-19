@@ -120,6 +120,7 @@ enum CoverPortraits {
     }
 
     private static func isMostlyText(_ cg: CGImage) -> Bool {
+        guard FaceFraming.isVisionSafe else { return false }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .fast
         try? VNImageRequestHandler(cgImage: cg, orientation: .up).perform([request])
@@ -130,6 +131,7 @@ enum CoverPortraits {
 
     /// The person cut out of the photo, and the row where the top of their head is.
     private static func cutout(_ cg: CGImage) -> (image: UIImage, headTop: CGFloat)? {
+        guard FaceFraming.isVisionSafe else { return nil }
         let request = VNGeneratePersonSegmentationRequest()
         request.qualityLevel = .accurate
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8

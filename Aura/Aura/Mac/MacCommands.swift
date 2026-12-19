@@ -89,6 +89,11 @@ struct MacCommands: Commands {
 
             Divider()
 
+            VocalsPicker(player: player)
+                .disabled(player.currentSong == nil)
+
+            Divider()
+
             // A turntable's pitch, for this song only, as on the phone.
             Button("Pitch Up") { player.pitchSemitones += 1 }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])

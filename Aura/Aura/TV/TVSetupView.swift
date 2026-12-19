@@ -98,9 +98,10 @@ struct TVSetupView: View {
     }
 }
 
-/// Settings: which server, adding another, removing one.
+/// Settings: which server, adding another, removing one, and how songs are streamed.
 struct TVSettingsView: View {
     @State private var manager = ServerManager.shared
+    @State private var settings = AppSettings.shared
     @State private var adding = false
 
     var body: some View {
@@ -124,6 +125,35 @@ struct TVSettingsView: View {
                     }
                 }
                 Button { adding = true } label: { Label("Add Server", systemImage: "plus") }
+            }
+            Section {
+                ForEach(StreamingQuality.allCases, id: \.self) { quality in
+                    Button {
+                        settings.streamingQuality = quality
+                        UserDefaults.standard.set(true, forKey: AppSettings.qualityChosenKey)
+                        settings.save()
+                    } label: {
+                        HStack {
+                            Text(LocalizedStringKey(quality.rawValue))
+                            Spacer()
+                            if quality == settings.streamingQuality {
+                                Image(systemName: "checkmark").foregroundStyle(Color.appAccent)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Streaming Quality")
+            } footer: {
+                Group {
+                    if settings.streamingQuality == .lossless {
+                        Text("Streams original files (FLAC/ALAC). Uses more data. Incompatible formats (OGG/Opus) are auto-transcoded.")
+                    } else {
+                        Text("Lossless files will be transcoded to MP3 at \(settings.streamingQuality.bitRate ?? 320) kbps. Incompatible formats (OGG/Opus) are auto-transcoded.")
+                    }
+                }
+                .font(.system(size: 22))
+                .foregroundStyle(.secondary)
             }
             Section {
                 LabeledContent("Version", value: Bundle.main.shortVersion)

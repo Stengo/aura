@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// Now Playing, full screen: the cover blurred across the whole screen as on the iPhone, the
@@ -13,7 +14,7 @@ struct TVNowPlayingView: View {
     private static let idleDelay: TimeInterval = 5
     private static let queueWidth: CGFloat = 760
 
-    private enum Control: Hashable { case like, shuffle, previous, playPause, next, repeatMode, lyrics, queue
+    private enum Control: Hashable { case like, shuffle, previous, playPause, next, repeatMode, lyrics, queue, vocals
         /// The whole screen, focused while the controls are away so a press brings them back.
         case surface }
 
@@ -44,12 +45,20 @@ struct TVNowPlayingView: View {
                     .focusSection()
                     .onExitCommand { showQueue = false }
             }
+
+            // Takes the focus while the controls are away, so any press brings them back. A layer
+            // of its own, there only then: around the controls, it held the focus and no press
+            // could move between them.
+            if idle {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .focusable()
+                    .focused($focus, equals: .surface)
+                    .focusEffectDisabled()
+                    .onTapGesture { poke() }
+                    .onMoveCommand { _ in poke() }
+            }
         }
-        .focusable(idle)
-        .focused($focus, equals: .surface)
-        .focusEffectDisabled()
-        .onTapGesture { poke() }
-        .onMoveCommand { _ in poke() }
         .onPlayPauseCommand { poke(); player.togglePlayPause() }
         .onAppear {
             focus = .playPause
@@ -58,13 +67,18 @@ struct TVNowPlayingView: View {
             if CommandLine.arguments.contains("-tvQueue") { showQueue = true }
             #endif
         }
-        .onChange(of: focus) { _, new in if new != .surface { poke() } }
+        // Moving between the controls keeps them up. Their own going takes the focus too: that
+        // isn't anyone at the remote.
+        .onChange(of: focus) { if !idle { lastInput = Date() } }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                if !idle, !showQueue, Date().timeIntervalSince(lastInput) > Self.idleDelay {
+                // With a menu open none of the controls has the focus: fading them would take the
+                // menu away mid-choice.
+                if !idle, !showQueue, focus != nil, Date().timeIntervalSince(lastInput) > Self.idleDelay {
                     idle = true
-                    focus = .surface
+                    // Once the layer that takes it is there.
+                    DispatchQueue.main.async { focus = .surface }
                 }
             }
         }
@@ -81,7 +95,9 @@ struct TVNowPlayingView: View {
         lastInput = Date()
         guard idle else { return }
         idle = false
-        focus = .playPause
+        // Once the controls are back: before that there is no button to focus, and the focus went
+        // to whichever was nearest.
+        DispatchQueue.main.async { focus = .playPause }
     }
 
     private var controls: some View {
@@ -100,7 +116,7 @@ struct TVNowPlayingView: View {
             .frame(width: 560)
 
             if !idle {
-                TVProgress(time: player.currentTime, duration: player.duration).frame(width: 560)
+                TVSongProgress().frame(width: 560)
                     .transition(.opacity)
 
                 // Three either side of play/pause, so it stands at the centre. The heart is a
@@ -120,9 +136,41 @@ struct TVNowPlayingView: View {
                     transport(player.repeatMode.systemImage, .repeatMode, on: player.repeatMode != .off) { player.cycleRepeat() }
                     transport("list.bullet", .queue) { showQueue = true }
                 }
+                .focusSection()
                 .transition(.opacity)
+
+                // Reached by a press down from any button of the row, not only those right above it.
+                vocals
+                    .frame(width: 560)
+                    .focusSection()
+                    .transition(.opacity)
+            } else if player.vocalLevel < 1 {
+                // Stays when the controls leave: a singer has to know whether the voice is gone.
+                VocalStatusLabel(player: player)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+                    .frame(width: 560)
+                    .transition(.opacity)
             }
         }
+    }
+
+    /// Karaoke: how much of the singer is left. Named rather than a glyph in the row above,
+    /// as it says what is heard: the original while the split catches up, or the song without its voice.
+    private var vocals: some View {
+        Menu {
+            VocalsPicker(player: player)
+        } label: {
+            VocalStatusLabel(player: player)
+            .font(.system(size: 24, weight: .semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 24)
+            .frame(height: 56)
+        }
+        .buttonStyle(TVQuietButtonStyle(dimmed: player.vocalLevel == 1, shape: AnyShape(Capsule())))
+        .focused($focus, equals: .vocals)
+        .onChange(of: player.vocalLevel) { poke() }
     }
 
     private func transport(_ symbol: String, _ control: Control, on: Bool? = nil, action: @escaping () -> Void) -> some View {
@@ -195,15 +243,23 @@ private struct TVUpNextView: View {
 /// so the screen reads as the cover and the lyrics when no one is holding the remote.
 private struct TVQuietButtonStyle: ButtonStyle {
     var dimmed = false
+    var shape = AnyShape(Circle())
     @Environment(\.isFocused) private var focused
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.white.opacity(focused ? 1 : dimmed ? 0.3 : 0.6))
-            .background(Circle().fill(.white.opacity(focused ? 0.18 : 0)))
+            .background(shape.fill(.white.opacity(focused ? 0.18 : 0)))
             .scaleEffect(configuration.isPressed ? 0.94 : focused ? 1.1 : 1)
             .animation(.easeOut(duration: 0.2), value: focused)
     }
+}
+
+/// The position of the song playing, in a view of its own: it moves ten times a second, and read
+/// from the whole screen's, it had all of that drawn again each time.
+private struct TVSongProgress: View {
+    @State private var player = AudioPlayer.shared
+    var body: some View { TVProgress(time: player.currentTime, duration: player.duration) }
 }
 
 /// The song's position: a thin bar with the time gone and the time left under it.
@@ -244,84 +300,166 @@ struct TVProgress: View {
 
 /// The phone's Now Playing ground: the cover, enlarged past the screen's edges and blurred, under
 /// a dark veil so white text reads on any picture.
+///
+/// One finished picture per cover. Blurred and veiled live, it was worked out anew for every frame
+/// anything above it moved, which the Apple TV couldn't keep up with while it split a song.
 struct TVArtworkBackdrop: View {
     let coverArt: String?
+    @State private var picture: CGImage?
+    @State private var shown: String?
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color.canvas
-                CoverArtImage(coverArt: coverArt, size: 600, cornerRadius: 0)
-                    .scaleEffect(max(geo.size.width, geo.size.height) / 600 * 1.3)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .blur(radius: 90)
-                    .saturation(1.3)
-                    .id(coverArt)
+        ZStack {
+            Color.canvas
+            if let picture {
+                Image(decorative: picture, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .id(shown)
                     .transition(.opacity)
-                Color.black.opacity(0.42)
             }
-            .animation(.easeInOut(duration: 0.8), value: coverArt)
         }
-        .clipped()
+        .animation(.easeInOut(duration: 0.8), value: shown)
         .ignoresSafeArea()
+        .task(id: coverArt) {
+            var cover: PlatformImage?
+            if let coverArt {
+                cover = ArtworkCache.shared.cachedImageAnySize(forCoverArt: coverArt)
+                let size = ArtworkCache.thumbSize
+                if cover == nil { cover = await ArtworkCache.shared.fetchImage(coverArt: coverArt, requestSize: size, key: "\(coverArt)_\(size)") }
+            }
+            let source = cover?.cgImage ?? ImageRenderer(content: PlaceholderCoverView(
+                seed: coverArt ?? "music", kind: .generic, size: Self.side, cornerRadius: 0)).cgImage
+            guard let source, !Task.isCancelled else { return }
+            let made = await Task.detached(priority: .userInitiated) { Self.make(from: source) }.value
+            guard let made, !Task.isCancelled else { return }
+            picture = made
+            shown = coverArt ?? ""
+        }
+    }
+
+    /// The side the cover is worked on at; the screen shows its middle, a little enlarged.
+    private static let side: CGFloat = 640
+
+    private nonisolated static func make(from cover: CGImage) -> CGImage? {
+        let side: CGFloat = 640
+        let image = CIImage(cgImage: cover)
+        let square = image.transformed(by: CGAffineTransform(scaleX: side / image.extent.width, y: side / image.extent.height))
+        let visible = CGSize(width: side / 1.3, height: side / 1.3 * 9 / 16)
+        let blurred = square.clampedToExtent()
+            .applyingGaussianBlur(sigma: side * 0.036)
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.3])
+            // The dark veil white text needs.
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 0.58, y: 0, z: 0), "inputGVector": CIVector(x: 0, y: 0.58, z: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: 0.58)
+            ])
+            .cropped(to: CGRect(x: (side - visible.width) / 2, y: (side - visible.height) / 2, width: visible.width, height: visible.height).integral)
+        // In sRGB, as the screen blends: worked out in linear light the veil would come out lighter.
+        let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any])
+        return context.createCGImage(blurred, from: blurred.extent)
     }
 }
 
-/// The lyrics, the sung line large and white, the next one dim, scrolling with the song.
+/// The lyrics, the sung line white, the others dim, scrolling with the song.
+///
+/// Finished lines that only move and fade: scrolled in a scroll view with their colour fading,
+/// every frame of a line change laid out and drew the text again.
 struct TVLyricsView: View {
     @State private var player = AudioPlayer.shared
     @State private var currentIndex: Int?
-
-    private var synced: Bool { player.lyrics.contains { $0.time != nil } }
+    /// The top of each line, from the top of the first.
+    @State private var tops: [Int: CGFloat] = [:]
+    /// The lines move this long before the words are sung, so the eye is there when they start.
+    private static let lead: TimeInterval = 0.3
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 30) {
-                    Spacer().frame(height: 320)
-                    ForEach(Array(player.lyrics.enumerated()), id: \.element.id) { index, line in
-                        lineView(line, index: index).id(index)
+        let synced = player.lyrics.contains { $0.time != nil }, focus = currentIndex ?? 0
+        Group {
+            // Timed lines fade out on their own, two from the one sung.
+            if synced { lines(synced: true, focus: focus) } else { lines(synced: false, focus: focus).mask { edges } }
+        }
+        .background(TVLyricClock { track(synced) })
+        .onChange(of: player.currentSong?.id) { currentIndex = nil; tops = [:] }
+    }
+
+    private func lines(synced: Bool, focus: Int) -> some View {
+        Color.clear
+            .overlay(alignment: .topLeading) {
+                GeometryReader { geo in
+                    VStack(alignment: .leading, spacing: 30) {
+                        ForEach(Array(player.lyrics.enumerated()), id: \.element.id) { index, line in
+                            TVLyricLine(text: line.text, synced: synced, distance: min(3, abs(index - focus)))
+                                .equatable()
+                                .onGeometryChange(for: CGFloat.self) { ($0.frame(in: .named("lines")).minY + 0.25).rounded() } action: {
+                                    // Whole points, and only news: measured while the lines move, the last
+                                    // digits differ each time, and each one would move them again. The
+                                    // quarter keeps clear of halves, where most lines lie: those rounded
+                                    // up and down by turns, and the lines hopped back as they moved.
+                                    if tops[index] != $0 { tops[index] = $0 }
+                                }
+                        }
                     }
-                    Spacer().frame(height: 360)
+                    .coordinateSpace(.named("lines"))
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Every sung line begins at the same height, however many rows it takes: centred,
+                    // the place to read from jumped with each line's length.
+                    .modifier(TVLyricShift(y: geo.size.height * (synced ? 0.3 : 0.5) - (tops[focus] ?? 0)))
+                    .animation(TVLyricLine.change, value: focus)
+                    .id(player.currentSong?.id)
                 }
             }
-            .scrollDisabled(true)
-            .mask(
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .bottom).frame(height: 120)
-                    Color.white
-                    LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom).frame(height: 120)
-                }
-            )
-            .onChange(of: player.currentTime) { _, _ in track(proxy) }
-            .onChange(of: player.currentSong?.id) { _, _ in
-                currentIndex = nil
-                proxy.scrollTo(0, anchor: .top)
-            }
+    }
+
+    private var edges: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .bottom).frame(height: 120)
+            Color.white
+            LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom).frame(height: 120)
         }
     }
 
-    private func lineView(_ line: LyricsLine, index: Int) -> some View {
-        let focus = currentIndex ?? 0
-        let distance = abs(index - focus)
-        return Text(line.text)
+    private func track(_ synced: Bool) {
+        let time = player.lyricsTime + (synced ? Self.lead : 0)
+        // Lines without times drift past evenly over the song: nothing on a TV scrolls them by hand.
+        let index = synced ? player.lyrics.lastIndex { ($0.time ?? .infinity) <= time }
+            : player.duration > 0 ? min(player.lyrics.count - 1, Int(time / player.duration * Double(player.lyrics.count))) : nil
+        if index != currentIndex { currentIndex = index }
+    }
+}
+
+/// The song's clock for the lyrics, in a view of its own: read from the lyrics', each tenth of a
+/// second went through every line of the song.
+private struct TVLyricClock: View {
+    let tick: () -> Void
+    @State private var player = AudioPlayer.shared
+    var body: some View { Color.clear.onChange(of: player.currentTime) { tick() } }
+}
+
+/// One line, drawn again only when its place changes: three lines from the one sung it is out of
+/// sight, and nothing further off moves.
+private struct TVLyricLine: View, Equatable {
+    let text: String
+    let synced: Bool
+    let distance: Int
+
+    static let change = Animation.spring(response: 0.7, dampingFraction: 1)
+
+    var body: some View {
+        Text(text)
             .font(.system(size: 64, weight: .bold))
-            // The line sung large and white, two either side of it, the rest gone.
-            .foregroundStyle(.white.opacity(synced ? (distance == 0 ? 1 : distance == 1 ? 0.32 : distance == 2 ? 0.12 : 0) : 0.85))
-            .scaleEffect(!synced || distance == 0 ? 1 : 0.7, anchor: .leading)
+            // The line sung white, two either side of it dim, the rest gone. All one size: growing,
+            // its words slid sideways while the line moved up, and no word could be followed.
+            .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(Self.lineChange, value: distance)
+            .opacity(synced ? (distance == 0 ? 1 : distance == 1 ? 0.35 : distance == 2 ? 0.15 : 0) : 0.85)
+            .animation(Self.change, value: distance)
     }
+}
 
-    private func track(_ proxy: ScrollViewProxy) {
-        guard synced else { return }
-        let time = player.lyricsTime
-        let index = player.lyrics.lastIndex { ($0.time ?? .infinity) <= time }
-        guard index != currentIndex else { return }
-        currentIndex = index
-        guard let index else { return }
-        withAnimation(Self.lineChange) { proxy.scrollTo(index, anchor: .center) }
-    }
-
-    private static let lineChange = Animation.spring(response: 0.45, dampingFraction: 0.92)
+/// Where the lines stand, worked out anew for each frame of a move.
+private struct TVLyricShift: ViewModifier, Animatable {
+    var y: CGFloat
+    nonisolated var animatableData: CGFloat { get { y } set { y = newValue } }
+    func body(content: Content) -> some View { content.offset(y: y) }
 }

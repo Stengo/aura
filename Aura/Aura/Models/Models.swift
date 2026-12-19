@@ -165,7 +165,14 @@ final class AppSettings {
     var tabOrder: [TabItem] = TabItem.defaultOrder
     var pinnedPlaylistIds: Set<String> = []
     var pinnedPlaylistOrder: [String] = []
+    #if os(tvOS)
+    /// The file itself: it starts and seeks at once, and the vocals can be turned down from the
+    /// start, which a song converted on the way allows only from its finished copy.
+    var streamingQuality: StreamingQuality = .lossless
+    static let qualityChosenKey = "tvStreamingQualityChosen"
+    #else
     var streamingQuality: StreamingQuality = .high
+    #endif
     /// The quality on cellular data and personal hotspots; nil streams as on Wi-Fi.
     var cellularQuality: StreamingQuality? = nil
     var maxBitRate: Int = 320
@@ -272,6 +279,10 @@ final class AppSettings {
             tabOrder = decoded.tabOrder
             pinnedPlaylistIds = decoded.pinnedPlaylistIds
             streamingQuality = decoded.streamingQuality
+            #if os(tvOS)
+            // Saved before the TV let anyone choose, it is only the old default.
+            if !UserDefaults.standard.bool(forKey: Self.qualityChosenKey) { streamingQuality = .lossless }
+            #endif
             maxBitRate = decoded.maxBitRate
             cacheEnabled = decoded.cacheEnabled
             cacheMaxSize = decoded.cacheMaxSize

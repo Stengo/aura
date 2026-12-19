@@ -33,13 +33,16 @@ final class EqualizerManager: @unchecked Sendable {
 
     /// Puts the EQ's tap on an item — and, for a clip that stops mid-song, a fade over its
     /// last `fadeOut` seconds rather than a cut.
-    func attachToPlayerItem(_ item: AVPlayerItem, fadeOut: TimeInterval? = nil) {
-        Task { await attach(to: item, fadeOut: fadeOut) }
+    ///
+    /// The same tap turns the vocals down: an item takes only one. `offset` is where in the
+    /// song the item's clock starts, for a stream begun partway.
+    func attachToPlayerItem(_ item: AVPlayerItem, playing song: Song, offset: TimeInterval = 0, fadeOut: TimeInterval? = nil) {
+        Task { await attach(to: item, playing: song, offset: offset, fadeOut: fadeOut) }
     }
 
     /// The same, finished when the tap is in place — for an item that must sound right from
     /// its first sample, like a song taking over from its preview mid-phrase.
-    func attach(to item: AVPlayerItem, fadeOut: TimeInterval? = nil) async {
+    func attach(to item: AVPlayerItem, playing song: Song, offset: TimeInterval = 0, fadeOut: TimeInterval? = nil) async {
         let tracks: [AVAssetTrack]
         do {
             tracks = try await item.asset.loadTracks(withMediaType: .audio)
@@ -48,13 +51,15 @@ final class EqualizerManager: @unchecked Sendable {
             return
         }
         guard let track = tracks.first else {
+            // A song the server converts as it sends, without a length: the system runs no tap on
+            // such a stream, and one put on it regardless keeps the song from starting on the
+            // Apple TV. The player moves on to its copy on disk when the vocals are turned down.
             AppLogger.shared.log("⚠️ EQ: no audio track found")
             return
         }
-
         // Each tap carries its own filter memory: two can run at once — a preview and its
         // song, crossing over — and one shared set of delay lines garbles both.
-        let context = Unmanaged.passRetained(EQTapContext(manager: self)).toOpaque()
+        let context = Unmanaged.passRetained(EQTapContext(manager: self, vocals: VocalSeparator.shared.mixer(for: song.id, offset: offset))).toOpaque()
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: context,
@@ -136,12 +141,16 @@ final class EqualizerManager: @unchecked Sendable {
 /// Only the audio thread of its own tap touches it, apart from creation and release.
 private final class EQTapContext {
     let manager: EqualizerManager
+    let vocals: VocalMixer
     private var setup: vDSP_biquad_Setup?
     private var builtRevision = -1
     private var sampleRate: Float = 44100
     private var delayBuffers: [[Float]] = EQTapContext.freshDelays()
 
-    init(manager: EqualizerManager) { self.manager = manager }
+    init(manager: EqualizerManager, vocals: VocalMixer) {
+        self.manager = manager
+        self.vocals = vocals
+    }
 
     deinit { if let setup { vDSP_biquad_DestroySetup(setup) } }
 
@@ -151,6 +160,7 @@ private final class EQTapContext {
 
     func prepare(sampleRate newRate: Float) {
         sampleRate = newRate
+        vocals.prepare(sampleRate: Double(newRate))
         delayBuffers = Self.freshDelays()
         builtRevision = -1
     }
@@ -218,10 +228,12 @@ private func eqTapProcess(
     numberFramesOut: UnsafeMutablePointer<CMItemCount>,
     flagsOut: UnsafeMutablePointer<MTAudioProcessingTapFlags>
 ) {
+    var range = CMTimeRange.invalid
     let status = MTAudioProcessingTapGetSourceAudio(
-        tap, numberFrames, bufferListInOut, flagsOut, nil, numberFramesOut
+        tap, numberFrames, bufferListInOut, flagsOut, &range, numberFramesOut
     )
     guard status == noErr else { return }
     let context = Unmanaged<EQTapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+    context.vocals.process(bufferListInOut, frames: numberFramesOut.pointee, start: range.start)
     context.process(bufferListInOut, frames: numberFrames)
 }
